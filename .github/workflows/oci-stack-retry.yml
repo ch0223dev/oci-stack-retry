@@ -32,7 +32,15 @@ jobs:
 
       - name: Install OCI CLI
         run: |
-          bash -c "$(curl -sL https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh)" -- --accept-all-defaults
+          for i in 1 2 3; do
+            script="$(curl -fsSL --retry 3 https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh)" || script=""
+            if [ -n "$script" ] && bash -c "$script" -- --accept-all-defaults && [ -x "$HOME/bin/oci" ]; then
+              break
+            fi
+            echo "install attempt $i failed"
+            if [ "$i" = "3" ]; then exit 1; fi
+            sleep 15
+          done
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
       - name: Configure OCI CLI
@@ -96,7 +104,7 @@ jobs:
             gh issue create \
               --title "⚠️ OCI スタック適用が容量不足以外の理由で失敗しました" \
               --label oci-fatal \
-              --body "適用ジョブ (job: ${{ steps.attempt.outputs.job_id }}) が Out of host capacity 以外の理由で失敗したため、自動リトライを停止しています。スタック設定を確認・修正したら、Actions 画面からこのワークフローを手動実行し force を有効にしてください。\n\nログ末尾:\n\`\`\`\n$DETAIL\n\`\`\`" \
+              --body "適用ジョブ (job: ${{ steps.attempt.outputs.job_id }}) が Out of host capacity 以外の理由で失敗したため、自動リトライを停止しています。スタック設定を確認・修正したら、Actions 画面からこのワークフローを手動実行し force を有効にしてください。\n\nログ末尾:\n```\n$DETAIL\n```" \
               || true
             if [ -n "$WEBHOOK" ]; then
               curl -s -X POST -H 'Content-Type: application/json' \
